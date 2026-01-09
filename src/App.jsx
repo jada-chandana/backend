@@ -27,6 +27,7 @@ import PrivacyPolicy from './PrivacyPolicy';
 import TermsConditions from './TermsConditions';
 import Wishlist  from './Wishlist';
 import ReturnAndRefund from "./ReturnRefund";
+import TryOn from "./Tryon";
 
 import "./App.css";
 
@@ -55,6 +56,7 @@ function App() {
           <Route path="/ContactUs" element={<ContactUs />} />
           <Route path="/Orders" element={<Orderstatus />} />
           <Route path="/products/:category" element={<Products />} />
+          <Route path="/tryon" element={<TryOn />} />
           <Route path="/Profile" element={<Profile />} />
           
           {/* Offers */}

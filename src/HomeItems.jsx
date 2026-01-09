@@ -17,12 +17,17 @@ const Addcart = () => {
   const { priceLimit } = useParams();
 
   const [products, setProducts] = useState([]);
-  const [likedItems, setLikedItems] = useState([]);
   const [showPopup, setShowPopup] = useState(false);
   const [popupMessage, setPopupMessage] = useState("");
 
   const popupTimerRef = useRef(null);
   const wishlistItems = useSelector((state) => state.wishlist.items);
+
+  // 🔹 Determine if a product is a necklace
+  const isNecklace = (item) => {
+    return item.category?.toLowerCase() === "necklace";
+  };
+
   /* =========================
      🔹 FETCH PRODUCTS (INITIAL LOAD)
   ========================== */
@@ -37,12 +42,7 @@ const Addcart = () => {
           price: item.price,
           actualPrice: item.price + 300, // UI MRP
           image: item.image_1,
-          images: [
-            item.image_1,
-            item.image_2,
-            item.image_3,
-            item.image_4,
-          ].filter(Boolean),
+          images: [item.image_1, item.image_2, item.image_3, item.image_4].filter(Boolean),
           category: item.productCategory,
           brand: item.brand,
           sku: item.sku,
@@ -76,60 +76,38 @@ const Addcart = () => {
       console.log("Web socket connected:", socket.id);
     });
 
-    /* 🔄 PRODUCT UPDATED */
     socket.on("subCategoryUpdated", (payload) => {
-      console.log("Realtime update (WEB):", payload);
-
       setProducts((prev) =>
         prev.map((item) =>
           item.id === payload.id
             ? {
-              ...item,
-              name: payload.subCategaryname || item.name,
-              price: payload.price ?? item.price,
-              actualPrice:
-                (payload.price ?? item.price) + 300,
-              image: payload.image_1 || item.image,
-              images: [
-                payload.image_1,
-                payload.image_2,
-                payload.image_3,
-                payload.image_4,
-              ].filter(Boolean),
-              description: payload.description || item.description,
-            }
+                ...item,
+                name: payload.subCategaryname || item.name,
+                price: payload.price ?? item.price,
+                actualPrice: (payload.price ?? item.price) + 300,
+                image: payload.image_1 || item.image,
+                images: [payload.image_1, payload.image_2, payload.image_3, payload.image_4].filter(Boolean),
+                description: payload.description || item.description,
+              }
             : item
         )
       );
 
-      setPopupMessage(
-        `${payload.subCategaryname} price updated to ₹${payload.price}`
-      );
+      setPopupMessage(`${payload.subCategaryname} price updated to ₹${payload.price}`);
       setShowPopup(true);
 
       clearTimeout(popupTimerRef.current);
-      popupTimerRef.current = setTimeout(
-        () => setShowPopup(false),
-        2000
-      );
+      popupTimerRef.current = setTimeout(() => setShowPopup(false), 2000);
     });
 
-    /* 🆕 PRODUCT CREATED */
     socket.on("productCreated", (payload) => {
-      console.log("New product (WEB):", payload);
-
       const newProduct = {
         id: payload.id,
         name: payload.subCategaryname,
         price: payload.price,
         actualPrice: payload.price + 300,
         image: payload.image_1,
-        images: [
-          payload.image_1,
-          payload.image_2,
-          payload.image_3,
-          payload.image_4,
-        ].filter(Boolean),
+        images: [payload.image_1, payload.image_2, payload.image_3, payload.image_4].filter(Boolean),
         category: payload.productCategory,
         brand: payload.brand,
         sku: payload.sku,
@@ -154,9 +132,7 @@ const Addcart = () => {
      ❤️ LIKE TOGGLE
   ========================== */
   const toggleLike = (item) => {
-    const isLiked = wishlistItems.some(
-      (p) => p.id === item.id
-    );
+    const isLiked = wishlistItems.some((p) => p.id === item.id);
 
     if (isLiked) {
       dispatch(removeFromWishlist(item.id));
@@ -170,7 +146,6 @@ const Addcart = () => {
     clearTimeout(popupTimerRef.current);
     popupTimerRef.current = setTimeout(() => setShowPopup(false), 900);
   };
-
 
   /* =========================
      🔗 SHARE
@@ -202,8 +177,9 @@ const Addcart = () => {
       })
     );
 
-    alert(`${item.name} added to cart `);
+    alert(`${item.name} added to cart`);
   };
+
   /* =========================
      💰 PRICE FILTER LOGIC
   ========================== */
@@ -211,36 +187,27 @@ const Addcart = () => {
 
   if (priceLimit) {
     const maxPrice = Number(priceLimit.replace("under-", ""));
-    filteredProducts = products.filter(
-      (item) => item.price <= maxPrice
-    );
+    filteredProducts = products.filter((item) => item.price <= maxPrice);
   }
 
   return (
     <>
       <ul className="product-list">
         {filteredProducts.map((item) => {
-          const isLiked = wishlistItems.some(
-            (p) => p.id === item.id
-          );
+          const isLiked = wishlistItems.some((p) => p.id === item.id);
 
           return (
             <li key={item.id} className="product-item">
-
-              {/* ❤️ LIKE (FIXED) */}
+              {/* ❤️ LIKE */}
               <div
                 className="heart"
                 onClick={(e) => {
-                  e.preventDefault();   // 🚨 stops navigation
-                  e.stopPropagation();  // 🚨 stops bubbling
+                  e.preventDefault();
+                  e.stopPropagation();
                   toggleLike(item);
                 }}
               >
-                {isLiked ? (
-                  <FaHeart className="heart filled" />
-                ) : (
-                  <FaRegHeart className="heart outlined" />
-                )}
+                {isLiked ? <FaHeart className="heart filled" /> : <FaRegHeart className="heart outlined" />}
               </div>
 
               {/* 🔗 SHARE */}
@@ -259,20 +226,11 @@ const Addcart = () => {
               <Link
                 to={`/product/${item.id}`}
                 className="img-link"
-                onClick={() =>
-                  localStorage.setItem(
-                    "selectedProduct",
-                    JSON.stringify(item)
-                  )
-                }
+                onClick={() => localStorage.setItem("selectedProduct", JSON.stringify(item))}
               >
                 <div className="product-image-wrapper">
                   <img src={item.image} alt={item.name} className="main-img" />
-                  <img
-                    src={item.images?.[1] || item.image}
-                    alt="hover"
-                    className="hover-img"
-                  />
+                  <img src={item.images?.[1] || item.image} alt="hover" className="hover-img" />
                 </div>
               </Link>
 
@@ -296,25 +254,37 @@ const Addcart = () => {
                     Add to Cart
                   </button>
 
+                  {/* 🔹 TRY ON (ONLY FOR NECKLACES) */}
+                  {isNecklace(item) && (
+                    <button
+                      className="try-on-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        // Also persist selection for direct visits / refreshes
+                        localStorage.setItem("selectedTryOnChain", JSON.stringify(item));
+                        localStorage.setItem("selectedProduct", JSON.stringify(item));
+
+                        // Pass product and derived chains via navigation state so TryOn receives data
+                        const chains = (item.images || []).map((img, i) => ({
+                          id: `${item.id}-chain-${i}`,
+                          image: img,
+                          chainType: (item.chainTypes && item.chainTypes[i]) || (i === 0 ? "choker" : "long"),
+                        }));
+                        Navigate("/tryon", { state: { product: item, chains } });
+                      }}
+                    >
+                      Try On
+                    </button>
+                  )}
+
                   <button
                     className="buy-now-btn"
                     onClick={(e) => {
                       e.stopPropagation();
-                      localStorage.setItem(
-                        "selectedProduct",
-                        JSON.stringify(item)
-                      );
+                      localStorage.setItem("selectedProduct", JSON.stringify(item));
                       Navigate("/Payments", {
                         state: {
-                          items: [
-                            {
-                              id: item.id,
-                              name: item.name,
-                              img: item.image,
-                              price: item.price,
-                              qty: 1,
-                            },
-                          ],
+                          items: [{ id: item.id, name: item.name, img: item.image, price: item.price, qty: 1 }],
                           total: item.price,
                         },
                       });
@@ -327,8 +297,8 @@ const Addcart = () => {
             </li>
           );
         })}
-
       </ul>
+
       <VideoReels />
 
       {/* Popup */}
@@ -339,6 +309,7 @@ const Addcart = () => {
           </div>
         </div>
       )}
+
     </>
   );
 };

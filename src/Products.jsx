@@ -48,6 +48,7 @@ function Products() {
                     products.map((item) => (
                         <ProductCard
                             key={item.id}
+                            category={category}
                             product={{
                                 id: item.id,
                                 name: item.subCategaryname,

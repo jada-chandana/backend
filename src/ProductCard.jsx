@@ -6,7 +6,7 @@ import { addItem } from "./redux/cartSlice.js";
 import { addToWishlist, removeFromWishlist } from "./redux/wishlistSlice.js";
 import "./ProductCard.css";
 
-function ProductCard({ product }) {
+function ProductCard({ product, category }) {
   // const [liked, setLiked] = useState(false);
   const [showPopup, setShowPopup] = useState(false);
   const navigate = useNavigate();
@@ -134,7 +134,36 @@ function ProductCard({ product }) {
         <button className="buyer-now">
           Buy Now
         </button>
+
+        {/* Show Try On only for Necklaces */}
+        {((category && category.toLowerCase() === "necklaces") || product.name.toLowerCase().includes("necklace")) && (
+          <button
+            className="tryon-btn"
+            onClick={(e) => {
+              e.stopPropagation();
+              // Pass chains derived from available product images so TryOn can show variants
+              navigate("/tryon", {
+                state: {
+                  product,
+                  chains: (product.images || []).map((img, i) => ({
+                    id: `${product.id}-chain-${i}`,
+                    image: img,
+                    chainType: (product.chainTypes && product.chainTypes[i]) || (i === 0 ? "choker" : "long"),
+                  })),
+                },
+              });
+            }}
+          >
+            Try On
+          </button>
+        )} 
       </div>
+
+      {showPopup && (
+        <div className="popup-message">
+          {isLiked ? "Liked ❤️" : "Unliked 💔"}
+        </div>
+      )}
 
     </div>
   );
