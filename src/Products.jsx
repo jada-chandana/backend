@@ -7,6 +7,7 @@ const BASE_URL = import.meta.env.VITE_BASE_URL; // ✅ from .env
 
 function Products() {
     const { category } = useParams(); // Necklaces, Rings, etc.
+  
     const [products, setProducts] = useState([]);
     const [loading, setLoading] = useState(true);
     const [initialized, setInitialized] = useState(false);
@@ -14,7 +15,7 @@ function Products() {
     useEffect(() => {
         fetchProducts();
     }, [category]);
-
+       
    const fetchProducts = async () => {
   try {
     if (!initialized) setLoading(true);
@@ -48,7 +49,6 @@ function Products() {
                     products.map((item) => (
                         <ProductCard
                             key={item.id}
-                            category={category}
                             product={{
                                 id: item.id,
                                 name: item.subCategaryname,
@@ -56,6 +56,7 @@ function Products() {
                                 price: item.price,
                                 image: item.image_1,
                                 description: item.description,
+                               
                                 images: [
                                     item.image_1,
                                     item.image_2,
@@ -77,3 +78,5 @@ function Products() {
 }
 
 export default Products;
+
+
