@@ -2,10 +2,12 @@ import React, { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import TryOnChain from "./TryonChain";
 import FaceScanEffect from "./FaceScan";
+import axios from "axios";
 
 const TryOn = () => {
   const { state } = useLocation();
-  // Prefer navigation state, otherwise fall back to saved selection in localStorage
+
+  // ----- Existing product / chain logic -----
   let product = state?.product;
   let chainProducts = state?.chains || [];
 
@@ -15,7 +17,6 @@ const TryOn = () => {
       try {
         const parsed = JSON.parse(saved);
         product = parsed;
-        // If no chains were passed, derive them from saved product images
         if (!chainProducts.length) {
           chainProducts = (parsed.images || []).map((img, i) => ({
             id: `${parsed.id}-chain-${i}`,
@@ -30,26 +31,91 @@ const TryOn = () => {
     }
   }
 
+  // ----- Refs -----
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const faceMeshRef = useRef(null);
   const cameraRef = useRef(null);
 
+  // ----- State -----
   const [faceMeshReady, setFaceMeshReady] = useState(false);
   const [scanDone, setScanDone] = useState(false);
-  const [activeChain, setActiveChain] = useState({
-    image: product?.image || product?.images?.[0] || chainProducts[0]?.image || null,
-    chainType: product?.chainType || chainProducts[0]?.chainType || "choker",
-  });
+  // Start with no active chain; set it once product or fetched necklaces are available
+  const [activeChain, setActiveChain] = useState(null);
   const [showChains, setShowChains] = useState(false);
+  const [allNecklaces, setAllNecklaces] = useState([]);
 
-  /** ---------- Scan Timer ---------- */
+  // ----- Scan timer -----
   useEffect(() => {
     const timer = setTimeout(() => setScanDone(true), 4000);
     return () => clearTimeout(timer);
   }, []);
 
-  /** ---------- Camera + FaceMesh Setup ---------- */
+  // ----- Fetch all necklaces -----
+  // ----- Fetch all necklaces -----
+  useEffect(() => {
+    const fetchNecklaces = async () => {
+      try {
+        const res = await axios.get(
+          "https://jewellery.aspireths.com/api/subcategories"
+        );
+
+        const necklaces = res.data
+          .map((item) => ({
+            id: item.id,
+            // Prefer explicit images array; fall back to known single-image fields
+            images: (item.images && item.images.length)
+              ? item.images
+              : [item.image || item.image_1].filter(Boolean),
+            chainType: item.chainType || "choker",
+            productCategory: (item.productCategory || item.category || "").toLowerCase(),
+          }))
+          // Keep only items whose category mentions "necklace"
+          .filter((item) => item.productCategory.includes("necklace"))
+          // Expand images into individual chain entries
+          .flatMap((item) =>
+            item.images.map((img, index) => ({
+              id: `${item.id}-${index}`,
+              image: img,
+              chainType: item.chainType,
+            }))
+          );
+
+        setAllNecklaces(necklaces);
+
+        if ((!activeChain || !activeChain.image) && necklaces.length) {
+          setActiveChain({
+            image: necklaces[0].image,
+            chainType: necklaces[0].chainType,
+          });
+        }
+
+      } catch (err) {
+        console.error("Failed to fetch necklaces:", err);
+      }
+    };
+
+    fetchNecklaces();
+  }, []);
+
+  // If the product or necklaces arrive after mount, ensure we set a sensible default active chain
+  useEffect(() => {
+    if ((!activeChain || !activeChain.image) && (product || allNecklaces.length)) {
+      if (product) {
+        setActiveChain({
+          image: product.image || product.images?.[0] || null,
+          chainType: product.chainType || "choker",
+        });
+      } else if (allNecklaces.length) {
+        setActiveChain({
+          image: allNecklaces[0].image,
+          chainType: allNecklaces[0].chainType,
+        });
+      }
+    }
+  }, [product, allNecklaces, activeChain]);
+
+  // ----- Camera + FaceMesh Setup -----
   useEffect(() => {
     if (!videoRef.current) return;
 
@@ -62,24 +128,21 @@ const TryOn = () => {
         s.onload = () =>
           setTimeout(() =>
             window[globalName] ? resolve() : reject(new Error(`${globalName} not found`))
-          , 50);
+            , 50);
         s.onerror = reject;
         document.head.appendChild(s);
       });
 
     const startFaceMesh = async () => {
       try {
-        // Load Mediapipe scripts
         await Promise.all([
           loadScript("https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js", "FaceMesh"),
           loadScript("https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js", "Camera"),
         ]);
 
-        // Get camera stream
         const stream = await navigator.mediaDevices.getUserMedia({ video: true });
         videoRef.current.srcObject = stream;
 
-        // Wait for video metadata
         await new Promise((resolve) => {
           if (videoRef.current.readyState >= 1) return resolve();
           videoRef.current.onloadedmetadata = () => resolve();
@@ -87,13 +150,9 @@ const TryOn = () => {
 
         await videoRef.current.play();
 
-        // Debugging: check video dimensions
-        console.log("Video ready:", videoRef.current.videoWidth, videoRef.current.videoHeight);
-
         const videoWidth = videoRef.current.videoWidth || 480;
         const videoHeight = videoRef.current.videoHeight || 480;
 
-        // Initialize FaceMesh
         const FaceMeshClass = window.FaceMesh || window.faceMesh;
         faceMeshRef.current = new FaceMeshClass({
           locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`,
@@ -121,7 +180,6 @@ const TryOn = () => {
         });
 
         cameraRef.current.start();
-        console.log("FaceMesh started");
       } catch (err) {
         console.error("FaceMesh init failed:", err);
         setFaceMeshReady(false);
@@ -142,7 +200,6 @@ const TryOn = () => {
   return (
     <div style={{ display: "grid", placeItems: "center", height: "100vh" }}>
       <div style={{ position: "relative", width: "100%", maxWidth: 480, aspectRatio: "1 / 1" }}>
-        {/* Show video feed for debugging */}
         <video
           ref={videoRef}
           autoPlay
@@ -159,7 +216,6 @@ const TryOn = () => {
           }}
         />
 
-        {/* Canvas for chain */}
         <canvas
           ref={canvasRef}
           width={480}
@@ -174,27 +230,20 @@ const TryOn = () => {
           }}
         />
 
-        {/* Scan animation */}
         {!scanDone && <FaceScanEffect canvasRef={canvasRef} active />}
 
-        {/* Chain rendering */}
-        {scanDone && faceMeshReady && activeChain.image && (
-         // ADD videoRef prop to TryOnChain
-
-
-  <TryOnChain
-    faceMesh={faceMeshRef.current}
-    canvasRef={canvasRef}
-    videoRef={videoRef}   // ✅ NEW
-    chainImage={activeChain.image}
-    chainType={activeChain.chainType}
-  />
-)}
-
-       
+        {scanDone && faceMeshReady && activeChain?.image && (
+          <TryOnChain
+            faceMesh={faceMeshRef.current}
+            canvasRef={canvasRef}
+            videoRef={videoRef}
+            chainImage={activeChain.image}
+            chainType={activeChain.chainType}
+          />
+        )}
 
         {/* Selected chain toggle */}
-        {scanDone && !showChains && activeChain.image && (
+        {scanDone && !showChains && activeChain?.image && (
           <img
             src={activeChain.image}
             alt="selected chain"
@@ -227,26 +276,27 @@ const TryOn = () => {
               padding: "0 10px",
             }}
           >
-            {chainProducts
-              .filter((item) => item.chainType || item.category === "chain")
-              .map((item) => (
-                <img
-                  key={item.id}
-                  src={item.image}
-                  alt="chain"
-                  onClick={() => {
-                    setActiveChain({ image: item.image, chainType: item.chainType });
-                    setShowChains(false);
-                  }}
-                  style={{
-                    width: 60,
-                    height: 60,
-                    borderRadius: 8,
-                    cursor: "pointer",
-                    border: activeChain.chainType === item.chainType ? "2px solid gold" : "2px solid transparent",
-                  }}
-                />
-              ))}
+            {allNecklaces.map((item) => (
+              <img
+                key={item.id}
+                src={item.image}
+                alt="chain"
+                onClick={() => {
+                  setActiveChain({ image: item.image, chainType: item.chainType || "choker" });
+                  setShowChains(false);
+                }}
+                style={{
+                  width: 60,
+                  height: 60,
+                  borderRadius: 8,
+                  cursor: "pointer",
+                  border:
+                    activeChain?.image === item.image
+                      ? "2px solid gold"
+                      : "2px solid transparent",
+                }}
+              />
+            ))}
           </div>
         )}
       </div>

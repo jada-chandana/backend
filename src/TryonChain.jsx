@@ -1,120 +1,174 @@
+
 import { useEffect, useRef } from "react";
 
 /**
- * SHORT chain tuned preset (3D)
+ * REALISTIC COLLARBONE CHAIN (FINAL)
  */
 const SHORT_CHAIN = {
-  dropFromJaw: 1.8,     // closer to neck
-  widthFactor: 1.5,     // slightly wider
-  heightFactor: 0.5,    // thin height
-  curveDepth: 12,       // subtle 3D curve
-  sideScale: 0.88,      // perspective scaling on sides
-  smoothing: 0.3,       // keeps smooth movement
-  hideYaw: 0.08,        // fade/hide if face rotated too much
+  widthFactor: 1.35,
+  heightFactor: 0.45,
+  curveDepth: 14,
+  sideScale: 0.88,
+  smoothing: 0.28,
+  hideYaw: 0.12,
 };
 
-function TryOnChain({ faceMesh, canvasRef, videoRef, chainImage, chainPreset = SHORT_CHAIN }) {
+function TryOnChain({
+  faceMesh,
+  canvasRef,
+  videoRef,
+  chainImage,
+  chainPreset = SHORT_CHAIN,
+}) {
   const imgRef = useRef(new Image());
-  const lastPosRef = useRef({ x: 0, y: 0, width: 0, height: 0, tilt: 0, alpha: 1 });
+  const lastRef = useRef({
+    x: 0,
+    y: 0,
+    w: 0,
+    h: 0,
+    tilt: 0,
+    alpha: 0,
+  });
 
-  // preload image
+  /* preload chain image */
   useEffect(() => {
+    imgRef.current = new Image();
     imgRef.current.src = chainImage;
   }, [chainImage]);
 
   useEffect(() => {
-    let rafId;
+    let raf;
 
     const draw = () => {
       const canvas = canvasRef.current;
       const video = videoRef.current;
       const ctx = canvas?.getContext("2d");
-      const results = faceMesh?.latestResults;
+      const res = faceMesh?.latestResults;
 
       if (!ctx || !video || !imgRef.current.complete) {
-        rafId = requestAnimationFrame(draw);
+        raf = requestAnimationFrame(draw);
         return;
       }
 
-      const { videoWidth, videoHeight } = video;
-      canvas.width = videoWidth;
-      canvas.height = videoHeight;
+      if (
+        canvas.width !== video.videoWidth ||
+        canvas.height !== video.videoHeight
+      ) {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+      }
 
-      ctx.clearRect(0, 0, videoWidth, videoHeight);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      if (!results?.multiFaceLandmarks?.length) {
-        rafId = requestAnimationFrame(draw);
+      if (!res?.multiFaceLandmarks?.length) {
+        raf = requestAnimationFrame(draw);
         return;
       }
 
-      const lm = results.multiFaceLandmarks[0];
+      const lm = res.multiFaceLandmarks[0];
+
+      /* key landmarks */
       const leftJaw = lm[234];
       const rightJaw = lm[454];
       const chin = lm[152];
+      const forehead = lm[10];
 
-      if (!leftJaw || !rightJaw || !chin) {
-        rafId = requestAnimationFrame(draw);
+      if (!leftJaw || !rightJaw || !chin || !forehead) {
+        raf = requestAnimationFrame(draw);
         return;
       }
 
-      const jawWidth = Math.hypot(
-        (rightJaw.x - leftJaw.x) * videoWidth,
-        (rightJaw.y - leftJaw.y) * videoHeight
-      );
+      const vw = canvas.width;
+      const vh = canvas.height;
 
-      // calculate tilt based on jaw line
-      let tilt = Math.atan2(rightJaw.y - leftJaw.y, rightJaw.x - leftJaw.x);
+      /* ---------- geometry ---------- */
+      const lx = leftJaw.x * vw;
+      const rx = rightJaw.x * vw;
+      const ly = leftJaw.y * vh;
+      const ry = rightJaw.y * vh;
 
-      // calculate yaw from depth difference
+      const jawWidth = Math.hypot(rx - lx, ry - ly);
+      const centerX = (lx + rx) / 2;
+
+      const jawMidY = (ly + ry) / 2;
+
+      const faceHeight =
+        Math.abs(chin.y - forehead.y) * vh;
+
+      /* ✅ TRUE COLLARBONE POSITION */
+      const centerY =
+        jawMidY + faceHeight * 0.72;
+
+      const chainWidth = jawWidth * chainPreset.widthFactor;
+      const chainHeight =
+        jawWidth * chainPreset.heightFactor;
+
+      /* ---------- rotation ---------- */
+      const tilt = Math.atan2(ry - ly, rx - lx);
+
+      /* ---------- yaw ---------- */
       const yaw = Math.abs(leftJaw.z - rightJaw.z);
+      let alpha = Math.max(0, 1 - yaw / chainPreset.hideYaw);
 
-      // calculate alpha (fade) based on yaw
-      const alpha = Math.max(0, Math.min(1, 1 - yaw / chainPreset.hideYaw));
-
-      // hide if jaw too small or chin too forward (alpha = 0)
-      if (jawWidth < videoWidth * 0.18 || chin.z > -0.02) {
-        lastPosRef.current.alpha = 0;
+      if (jawWidth < vw * 0.22 || yaw > chainPreset.hideYaw * 1.3) {
+        alpha = 0;
       }
 
-      // position calculation
-      let centerX = ((leftJaw.x + rightJaw.x) / 2) * videoWidth;
-      let jawMidY = ((leftJaw.y + rightJaw.y) / 2) * videoHeight;
-      let neckHeight = Math.abs(chin.y * videoHeight - jawMidY);
-      let centerY = jawMidY + neckHeight * chainPreset.dropFromJaw;
-      let chainWidth = jawWidth * chainPreset.widthFactor;
-      let chainHeight = neckHeight * chainPreset.heightFactor;
+      /* ---------- smoothing ---------- */
+      const last = lastRef.current;
+      const s = chainPreset.smoothing;
 
-      // smoothing
-      const last = lastPosRef.current;
-      centerX = last.x + (centerX - last.x) * chainPreset.smoothing;
-      centerY = last.y + (centerY - last.y) * chainPreset.smoothing;
-      chainWidth = last.width + (chainWidth - last.width) * chainPreset.smoothing;
-      chainHeight = last.height + (chainHeight - last.height) * chainPreset.smoothing;
-      tilt = last.tilt + (tilt - last.tilt) * chainPreset.smoothing;
-      const smoothedAlpha = last.alpha + (alpha - last.alpha) * chainPreset.smoothing;
+      const sx = last.x + (centerX - last.x) * s;
+      const sy = last.y + (centerY - last.y) * s;
+      const sw = last.w + (chainWidth - last.w) * s;
+      const sh = last.h + (chainHeight - last.h) * s;
+      const st = last.tilt + (tilt - last.tilt) * s;
+      const sa = last.alpha + (alpha - last.alpha) * s;
 
-      lastPosRef.current = { x: centerX, y: centerY, width: chainWidth, height: chainHeight, tilt, alpha: smoothedAlpha };
+      lastRef.current = {
+        x: sx,
+        y: sy,
+        w: sw,
+        h: sh,
+        tilt: st,
+        alpha: sa,
+      };
 
-      // draw chain with 3D curve
+      if (sa <= 0.01) {
+        raf = requestAnimationFrame(draw);
+        return;
+      }
+
+      /* ---------- draw chain ---------- */
       ctx.save();
-      ctx.translate(centerX, centerY);
-      ctx.rotate(tilt);
-      ctx.globalAlpha = smoothedAlpha;
-      ctx.shadowColor = "rgba(0,0,0,0.25)";
-      ctx.shadowBlur = 6;
+      ctx.translate(sx, sy);
+      ctx.rotate(st);
+      ctx.globalAlpha = sa;
 
-      const segments = 28;
-      const segW = chainWidth / segments;
+      ctx.shadowColor = "rgba(0,0,0,0.3)";
+      ctx.shadowBlur = 8;
+      ctx.shadowOffsetY = 5;
+
+      const segments = 32;
+      const segW = sw / segments;
 
       for (let i = 0; i < segments; i++) {
         const t = i / (segments - 1);
-        const offsetX = -chainWidth / 2 + i * segW;
-        const curveY = Math.sin(t * Math.PI) * chainPreset.curveDepth;
-        const scale = 1 - Math.abs(t - 0.5) * (1 - chainPreset.sideScale);
+        const x = -sw / 2 + i * segW;
+
+        const curve =
+          Math.sin(t * Math.PI) * chainPreset.curveDepth;
+
+        const scale =
+          1 -
+          Math.abs(t - 0.5) *
+          (1 - chainPreset.sideScale) *
+          (1 + yaw * 2.5);
 
         ctx.save();
-        ctx.translate(offsetX, curveY);
+        ctx.translate(x, curve);
         ctx.scale(scale, scale);
+
         ctx.drawImage(
           imgRef.current,
           (imgRef.current.width / segments) * i,
@@ -122,20 +176,20 @@ function TryOnChain({ faceMesh, canvasRef, videoRef, chainImage, chainPreset = S
           imgRef.current.width / segments,
           imgRef.current.height,
           0,
-          -chainHeight / 2,
+          -sh / 2,
           segW,
-          chainHeight
+          sh
         );
+
         ctx.restore();
       }
 
       ctx.restore();
-
-      rafId = requestAnimationFrame(draw);
+      raf = requestAnimationFrame(draw);
     };
 
     draw();
-    return () => cancelAnimationFrame(rafId);
+    return () => cancelAnimationFrame(raf);
   }, [faceMesh, chainPreset]);
 
   return null;
