@@ -1,40 +1,85 @@
 import React, { useState } from "react";
 import { FaHeart, FaRegHeart, FaStar, FaShareAlt } from "react-icons/fa";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { addItem } from "./redux/cartSlice.js";
 import { addToWishlist, removeFromWishlist } from "./redux/wishlistSlice.js";
 import "./ProductCard.css";
 
-function ProductCard({ product, category }) {
-  // const [liked, setLiked] = useState(false);
-  const [showPopup, setShowPopup] = useState(false);
+function ProductCard({ product }) {
   const navigate = useNavigate();
   const dispatch = useDispatch();
+  const wishlistItems = useSelector((state) => state.wishlist.items);
+  const [showPopup, setShowPopup] = useState(false);
+    const [isMobile, setIsMobile] = useState(false);
+
+React.useEffect(() => {
+  const checkMobile = () => {
+    setIsMobile(window.innerWidth <= 768);
+  };
+
+  checkMobile();
+  window.addEventListener("resize", checkMobile);
+
+  return () => window.removeEventListener("resize", checkMobile);
+}, []);
 
 
-  //  Toggle Like
- const toggleLike = () => {
-  if (isLiked) {
-    dispatch(removeFromWishlist(product.id));
-    setPopupMessage("Unliked 💔");
-  } else {
-    dispatch(addToWishlist(product));
-    setPopupMessage("Liked ❤️");
-  }
+  
 
-  setShowPopup(true);
-  setTimeout(() => setShowPopup(false), 1200);
-};
+  // ---------------- MEDIA HELPERS ----------------
+  const BASE_URL = import.meta.env.VITE_BASE_URL;
 
 
+  const getMediaUrl = (path) => {
+    const url = path?.startsWith("http") ? path : `${BASE_URL}${path}`;
+    return url;
+  };
 
-  //  Share Product
+  const getMediaArray = () => {
+    if (product.images && product.images.length) {
+      const arr = product.images.map(getMediaUrl);
+      return arr;
+    }
+    if (product.media && product.media.length) {
+      const arr = product.media.map(getMediaUrl);
+      return arr;
+    }
+    if (product.image) {
+      const arr = [getMediaUrl(product.image)];
+      return arr;
+    }
+    
+    return [];
+  };
+
+  const getFirstImage = () => {
+    const first = getMediaArray()[0] || "";
+    return first;
+  };
+
+  // ---------------- WISHLIST ----------------
+  const isLiked = wishlistItems.some((item) => item.id === product.id);
+
+
+  const toggleLike = () => {
+   
+    if (isLiked) {
+      dispatch(removeFromWishlist(product.id));
+    } else {
+      dispatch(addToWishlist(product));
+    }
+    setShowPopup(true);
+    setTimeout(() => setShowPopup(false), 1200);
+  };
+
+  // ---------------- SHARE ----------------
   const handleShare = () => {
     const url = `${window.location.origin}/product/${product.id}`;
+    
     if (navigator.share) {
       navigator.share({
-        title: product.name,
+        title: product.subCategaryname,
         text: "Check out this product!",
         url,
       });
@@ -44,85 +89,88 @@ function ProductCard({ product, category }) {
     }
   };
 
-  //  Dummy rating
-  const renderStars = (rating = 4) => {
-    return [...Array(5)].map((_, i) => (
-      <FaStar key={i} className={i < rating ? "star filled" : "star"} />
-    ));
-  };
-  const wishlistItems = useSelector((state) => state.wishlist.items);
-
-  const isLiked = wishlistItems.some(
-    (item) => item.id === product.id
-  );
-
-
-
-  //  Add to Cart
+  // ---------------- CART ----------------
   const handleAddToCart = () => {
+    
     dispatch(
       addItem({
         id: product.id,
-        name: product.name,
+        name: product.subCategaryname,
         brand: product.brand,
-        img: product.image,
+        img: getFirstImage(),
         price: product.price,
         qty: 1,
       })
     );
-
-    alert(`${product.name} added to cart `);
+    alert(`${product.subCategaryname} added to cart`);
   };
 
-  // 👀 View Product
-  const viewProduct = () => {
-    localStorage.setItem("selectedProduct", JSON.stringify(product));
-    navigate(`/product/${product.id}`);
-  };
-
+  // ---------------- RENDER ----------------
+  const allMedia = getMediaArray(); // full formatted media array
+  
 
   return (
     <div className="product-card">
-      <div className="image-container" onClick={viewProduct}>
-        <img src={product.image} alt={product.name} />
+      <Link
+        to={`/product/${product.id}`}
+        className="img-link"
+        onClick={() => {
+          
+          localStorage.setItem(
+            "selectedProduct",
+            JSON.stringify({
+              ...product,
+              media: allMedia, // all images + videos
+              img: allMedia[0], // main image
+              images: allMedia, // thumbnails
+            })
+          );
+        }}
+      >
+        <div className="image-container">
+          <img src={getFirstImage()} alt={product.subCategaryname} className="product-image" />
 
-        {/* ❤️ Wishlist */}
-        <div
-          className={`heart-icon1 ${isLiked ? "liked" : ""}`}
-          onClick={(e) => {
-            e.preventDefault();  
-            e.stopPropagation();
-            toggleLike();
-          }}
-        >
-          {isLiked ? <FaHeart /> : <FaRegHeart />}
-        </div>
-
-        {/* Share */}
-        <div
-          className="share-btn1"
-          onClick={(e) => {
-            e.stopPropagation();
-            handleShare();
-          }}
-        >
-          <FaShareAlt />
-        </div>
-
-        {showPopup && (
-          <div className="popup-message">
-            {isLikedliked ? "Liked ❤️" : "Unliked 💔"}
+          {/* Wishlist */}
+          <div
+            className={`heart-icon1 ${isLiked ? "liked" : ""}`}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+             
+              toggleLike();
+            }}
+          >
+            {isLiked ? <FaHeart /> : <FaRegHeart />}
           </div>
-        )}
-      </div>
 
-      <h3 onClick={viewProduct}>{product.name}</h3>
+          {/* Share */}
+          <div
+            className="share-btn1"
+            onClick={(e) => {
+              e.stopPropagation();
+              
+              handleShare();
+            }}
+          >
+            <FaShareAlt />
+          </div>
+
+          {/* Popup */}
+          {showPopup && (
+            <div className="popup-message">{isLiked ? "Liked ❤️" : "Unliked 💔"}</div>
+          )}
+        </div>
+      </Link>
+
+      <h3>{product.subCategaryname}</h3>
       <p className="brand">{product.brand}</p>
 
-      {/*  Rating */}
-      <div className="rating-section">{renderStars()}</div>
+      <div className="rating-section">
+        {[...Array(5)].map((_, i) => (
+          <FaStar key={i} className={i < 4 ? "star filled" : "star"} />
+        ))}
+      </div>
 
-      {/*  Price */}
       <p className="price">
         <span className="discount">₹{product.price}</span>
       </p>
@@ -131,40 +179,70 @@ function ProductCard({ product, category }) {
         <button onClick={handleAddToCart} className="cart-part">
           Add to Cart
         </button>
-        <button className="buyer-now">
+
+        <button
+          className="buy-now-btn"
+          onClick={(e) => {
+            e.stopPropagation();
+         
+            navigate("/payments", {
+              state: {
+                items: [
+                  {
+                    id: product.id,
+                    name: product.subCategaryname,
+                    img: getFirstImage(),
+                    price: product.price,
+                    qty: 1,
+                  },
+                ],
+                total: product.price,
+              },
+            });
+          }}
+        >
           Buy Now
         </button>
+        <button
+  className={`tryon-btn ${!isMobile ? "disabled" : ""}`}
+  disabled={!isMobile}
+  title={!isMobile ? "Try On is available on mobile only" : "Try On"}
+  onClick={(e) => {
+    if (!isMobile) return;
 
-        {/* Show Try On only for Necklaces */}
-        {((category && category.toLowerCase() === "necklaces") || product.name.toLowerCase().includes("necklace")) && (
-          <button
-            className="tryon-btn"
-            onClick={(e) => {
-              e.stopPropagation();
-              // Pass chains derived from available product images so TryOn can show variants
-              navigate("/tryon", {
-                state: {
-                  product,
-                  chains: (product.images || []).map((img, i) => ({
-                    id: `${product.id}-chain-${i}`,
-                    image: img,
-                    chainType: (product.chainTypes && product.chainTypes[i]) || (i === 0 ? "choker" : "long"),
-                  })),
-                },
-              });
-            }}
-          >
-            Try On
-          </button>
-        )} 
+    e.stopPropagation();
+
+    const chainImages =
+      product?.images?.length > 0
+        ? product.images
+        : product?.image
+        ? [product.image]
+        : [];
+
+    const normalizedProduct = {
+      ...product,
+      image: getMediaUrl(product.image),
+      images: product.images?.map(getMediaUrl),
+    };
+
+    navigate("/tryon", {
+      state: {
+        product: normalizedProduct,
+        chains: chainImages.map((img, i) => ({
+          id: `${product.id || "product"}-chain-${i}`,
+          image: getMediaUrl(img),
+          chainType:
+            product.chainTypes?.[i] ??
+            (i === 0 ? "choker" : "long"),
+        })),
+      },
+    });
+  }}
+>
+  Try On
+</button>
+
       </div>
-
-      {showPopup && (
-        <div className="popup-message">
-          {isLiked ? "Liked ❤️" : "Unliked 💔"}
-        </div>
-      )}
-
     </div>
   );
 }

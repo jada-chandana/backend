@@ -3,16 +3,17 @@ import { useParams } from "react-router-dom";
 import axios from "axios";
 import ProductCard from "./ProductCard";
 import "./Products.css";
-const BASE_URL = import.meta.env.VITE_BASE_URL; // ✅ from .env
+const BASE_URL = import.meta.env.VITE_BASE_URL; 
 
 function Products() {
-    const { category } = useParams(); // Necklaces, Rings, etc.
+    const { category } = useParams(); 
   
     const [products, setProducts] = useState([]);
     const [loading, setLoading] = useState(true);
     const [initialized, setInitialized] = useState(false);
 
     useEffect(() => {
+        if (!category) return;
         fetchProducts();
     }, [category]);
        
@@ -49,21 +50,7 @@ function Products() {
                     products.map((item) => (
                         <ProductCard
                             key={item.id}
-                            product={{
-                                id: item.id,
-                                name: item.subCategaryname,
-                                brand: item.brand,
-                                price: item.price,
-                                image: item.image_1,
-                                description: item.description,
-                               
-                                images: [
-                                    item.image_1,
-                                    item.image_2,
-                                    item.image_3,
-                                    item.image_4,
-                                ],
-                            }}
+                            product={item}
                         />
 
                     ))
@@ -78,5 +65,6 @@ function Products() {
 }
 
 export default Products;
+
 
 

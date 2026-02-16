@@ -53,50 +53,94 @@ const TryOn = () => {
 
   // ----- Fetch all necklaces -----
   // ----- Fetch all necklaces -----
-  useEffect(() => {
-    const fetchNecklaces = async () => {
-      try {
-        const res = await axios.get(
-          "https://jewellery.aspireths.com/api/subcategories"
-        );
+// ----- Fetch all necklaces -----
+useEffect(() => {
+  const fetchNecklaces = async () => {
+    console.log("Fetching necklaces from API...");
 
-        const necklaces = res.data
-          .map((item) => ({
+    try {
+      const res = await axios.get(
+        "https://jewellery.aspireths.com/api/subcategories"
+      );
+
+      console.log("Raw API response:", res.data);
+
+      const BASE_URL = "https://jewellery.aspireths.com";
+
+      const necklaces = res.data
+        .filter((item) =>
+          (item.productCategory || "")
+            .toLowerCase()
+            .includes("necklace")
+        )
+        .map((item) => {
+          let primaryImage = "";
+
+          // 🔥 Proper numeric sorting of image_1, image_2...
+          const imageKeys = Object.keys(item)
+            .filter((key) => key.startsWith("image_") && item[key])
+            .sort((a, b) => {
+              const numA = parseInt(a.split("_")[1]) || 0;
+              const numB = parseInt(b.split("_")[1]) || 0;
+              return numA - numB;
+            });
+
+          // ✅ Use first valid image
+          if (imageKeys.length > 0) {
+            const path = item[imageKeys[0]];
+
+            if (path && path !== "undefined") {
+              primaryImage = path.startsWith("http")
+                ? path
+                : `${BASE_URL}${path}`;
+            }
+          }
+
+          // ✅ Fallback to media if no image_ found
+          if (!primaryImage && Array.isArray(item.media)) {
+            const mediaImage = item.media.find((m) =>
+              /\.(png|jpe?g|webp)$/i.test(m)
+            );
+
+            if (mediaImage) {
+              primaryImage = mediaImage.startsWith("http")
+                ? mediaImage
+                : `${BASE_URL}${mediaImage}`;
+            }
+          }
+
+          return {
             id: item.id,
-            // Prefer explicit images array; fall back to known single-image fields
-            images: (item.images && item.images.length)
-              ? item.images
-              : [item.image || item.image_1].filter(Boolean),
-            chainType: item.chainType || "choker",
-            productCategory: (item.productCategory || item.category || "").toLowerCase(),
-          }))
-          // Keep only items whose category mentions "necklace"
-          .filter((item) => item.productCategory.includes("necklace"))
-          // Expand images into individual chain entries
-          .flatMap((item) =>
-            item.images.map((img, index) => ({
-              id: `${item.id}-${index}`,
-              image: img,
-              chainType: item.chainType,
-            }))
-          );
+            image: primaryImage,
+            chainType: item.chainType || "necklace",
+          };
+        })
+        .filter((item) => item.image && item.image !== "");
 
-        setAllNecklaces(necklaces);
+      console.log("Processed necklaces:", necklaces);
 
-        if ((!activeChain || !activeChain.image) && necklaces.length) {
-          setActiveChain({
-            image: necklaces[0].image,
-            chainType: necklaces[0].chainType,
-          });
-        }
+      setAllNecklaces(necklaces);
 
-      } catch (err) {
-        console.error("Failed to fetch necklaces:", err);
+      // ✅ Set default active chain safely
+      if (necklaces.length) {
+        setActiveChain((prev) =>
+          prev && prev.image
+            ? prev
+            : {
+                image: necklaces[0].image,
+                chainType: necklaces[0].chainType,
+              }
+        );
       }
-    };
+    } catch (err) {
+      console.error("Failed to fetch necklaces:", err);
+    }
+  };
 
-    fetchNecklaces();
-  }, []);
+  fetchNecklaces();
+}, []);
+
+
 
   // If the product or necklaces arrive after mount, ensure we set a sensible default active chain
   useEffect(() => {
@@ -198,110 +242,135 @@ const TryOn = () => {
   if (!product) return <h2>No product selected</h2>;
 
   return (
-    <div style={{ display: "grid", placeItems: "center", height: "100vh" }}>
-      <div style={{ position: "relative", width: "100%", maxWidth: 480, aspectRatio: "1 / 1" }}>
-        <video
-          ref={videoRef}
-          autoPlay
-          muted
-          playsInline
+  <div style={{ display: "grid", placeItems: "center", height: "100vh" }}>
+    <div
+      style={{
+        position: "relative",
+        width: "100%",
+        maxWidth: 480,
+        aspectRatio: "1 / 1",
+      }}
+    >
+      <video
+        ref={videoRef}
+        autoPlay
+        muted
+        playsInline
+        style={{
+          position: "absolute",
+          top: 0,
+          left: 0,
+          width: "100%",
+          height: "100%",
+          objectFit: "cover",
+          borderRadius: 12,
+        }}
+      />
+
+      <canvas
+        ref={canvasRef}
+        width={480}
+        height={480}
+        style={{
+          position: "absolute",
+          top: 0,
+          left: 0,
+          width: "100%",
+          height: "100%",
+          pointerEvents: "none",
+        }}
+      />
+
+      {!scanDone && <FaceScanEffect canvasRef={canvasRef} active />}
+
+      {scanDone && faceMeshReady && activeChain?.image && (
+        <TryOnChain
+          faceMesh={faceMeshRef.current}
+          canvasRef={canvasRef}
+          videoRef={videoRef}
+          chainImage={activeChain.image}
+          chainType={activeChain.chainType}
+        />
+      )}
+
+      {/* Selected chain toggle */}
+      {scanDone && !showChains && activeChain?.image && (
+        <img
+          src={activeChain.image}
+          alt="selected chain"
+          onClick={() => setShowChains(true)}
           style={{
             position: "absolute",
-            top: 0,
-            left: 0,
-            width: "100%",
-            height: "100%",
-            objectFit: "cover",
-            borderRadius: 12,
+            bottom: 20,
+            left: 20,
+            width: 60,
+            height: 60,
+            cursor: "pointer",
+            borderRadius: 8,
+            border: "2px solid gold",
           }}
         />
+      )}
 
-        <canvas
-          ref={canvasRef}
-          width={480}
-          height={480}
+      {/* Chain selection list */}
+      {scanDone && showChains && (
+        <div
           style={{
             position: "absolute",
-            top: 0,
+            bottom: 15,
             left: 0,
-            width: "100%",
-            height: "100%",
-            pointerEvents: "none",
+            right: 0,
+            display: "flex",
+            gap: 14,
+            overflowX: "auto",
+            padding: "10px 15px",
+            background: "rgba(0,0,0,0.6)",
+            backdropFilter: "blur(6px)",
+            scrollBehavior: "smooth",
+            justifyContent: "flex-start",
           }}
-        />
-
-        {!scanDone && <FaceScanEffect canvasRef={canvasRef} active />}
-
-        {scanDone && faceMeshReady && activeChain?.image && (
-          <TryOnChain
-            faceMesh={faceMeshRef.current}
-            canvasRef={canvasRef}
-            videoRef={videoRef}
-            chainImage={activeChain.image}
-            chainType={activeChain.chainType}
-          />
-        )}
-
-        {/* Selected chain toggle */}
-        {scanDone && !showChains && activeChain?.image && (
-          <img
-            src={activeChain.image}
-            alt="selected chain"
-            onClick={() => setShowChains(true)}
-            style={{
-              position: "absolute",
-              bottom: 20,
-              left: 20,
-              width: 60,
-              height: 60,
-              cursor: "pointer",
-              borderRadius: 8,
-              border: "2px solid gold",
-            }}
-          />
-        )}
-
-        {/* Chain selection list */}
-        {scanDone && showChains && (
-          <div
-            style={{
-              position: "absolute",
-              bottom: 10,
-              left: 0,
-              right: 0,
-              display: "flex",
-              justifyContent: "center",
-              gap: 12,
-              overflowX: "auto",
-              padding: "0 10px",
-            }}
-          >
-            {allNecklaces.map((item) => (
+        >
+          {allNecklaces.map((item) => (
+            <div
+              key={item.id}
+              onClick={() => {
+                setActiveChain({
+                  image: item.image,
+                  chainType: item.chainType || "choker",
+                });
+                setShowChains(false);
+              }}
+              style={{
+                minWidth: 70,
+                height: 70,
+                flexShrink: 0,
+                borderRadius: 12,
+                overflow: "hidden",
+                cursor: "pointer",
+                border:
+                  activeChain?.image === item.image
+                    ? "2px solid gold"
+                    : "2px solid transparent",
+                transition: "all 0.3s ease",
+                background: "#111",
+              }}
+            >
               <img
-                key={item.id}
                 src={item.image}
                 alt="chain"
-                onClick={() => {
-                  setActiveChain({ image: item.image, chainType: item.chainType || "choker" });
-                  setShowChains(false);
-                }}
                 style={{
-                  width: 60,
-                  height: 60,
-                  borderRadius: 8,
-                  cursor: "pointer",
-                  border:
-                    activeChain?.image === item.image
-                      ? "2px solid gold"
-                      : "2px solid transparent",
+                  width: "100%",
+                  height: "100%",
+                  objectFit: "contain",
                 }}
               />
-            ))}
-          </div>
-        )}
-      </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
-  );
+  </div>
+);
 };
 
 export default TryOn;
